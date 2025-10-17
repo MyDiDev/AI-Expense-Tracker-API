@@ -23,7 +23,6 @@ async def auth(req: Request):
         if USERS_COLLECTION is None:
             raise HTTPException(401, "Unknown error, please try again later")
         res = len([x for x in USERS_COLLECTION.find(body)]) >= 1
-        print(body, res)
         return {"result": res}
     except Exception as ex:
         print(ex)
@@ -90,3 +89,29 @@ async def modify_expense(req: Request):
     except Exception as ex:
         print(ex)
         raise HTTPException(404, "Invalid request, try again")
+
+
+@app.post("/get/resume")
+async def get_expenses_resume(req: Request):
+    try:
+        body = await req.json()
+        uid = body.get("user_id")
+        if not uid:
+            raise HTTPException(404, "Invalid user id to get the expense")
+        if EXPENSES_COLLECTION is None:
+            raise HTTPException(401, "Unknown error, please try again later")
+        res = [x for x in EXPENSES_COLLECTION.find({"user_id":uid})]
+        if len(res) <= 0:
+            return {"result":"No expenses found"}
+  
+        gained_money = sum([x.get("amount", 0) for x in res if x.get("amount", 0) > 0])
+        expended_money = sum([x.get("amount", 0) for x in res if x.get("amount", 0) <= 0])
+        return {"result":{
+            "gained_money":gained_money,
+            "expended_money":expended_money,
+            "total_expense":gained_money+expended_money
+        }}
+    except Exception as ex:
+        print(ex)
+        raise HTTPException(404, "Invalid request, try again")
+        
