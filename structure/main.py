@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException, APIRouter, Request
 from fastapi.middleware import Middleware
-from .database import get_collection
+from .database import USERS_COLLECTION, EXPENSES_COLLECTION
+from bson import ObjectId
 
 app = FastAPI()
 
@@ -18,11 +19,10 @@ async def auth(req: Request):
         password = body.get("password")
         if not username or not password:
             raise HTTPException(404, "Invalid username or password")
-        user_collection = get_collection("users")
         body = {"username": username, "password": password}
-        if user_collection is None:
+        if USERS_COLLECTION is None:
             raise HTTPException(401, "Unknown error, please try again later")
-        res = len([x for x in user_collection.find(body)]) > 1
+        res = len([x for x in USERS_COLLECTION.find(body)]) >= 1
         print(body, res)
         return {"result": res}
     except Exception as ex:
@@ -34,13 +34,18 @@ async def auth(req: Request):
 async def create_expense(req: Request):
     try:
         body = await req.json()
-        if not body["name"] or not body["amount"]:
-            raise HTTPException(403, "Invalid name or amount of the expense")
-        expense_collection = get_collection("expenses")
-        if expense_collection is None:
+        amount = float(body.get("amount"))
+        description = body.get("description")
+        user_id = body.get("user_id")
+        if not amount or not description or not user_id:
+            raise HTTPException(403, "Invalid body to add the expense")
+        if EXPENSES_COLLECTION is None:
             raise HTTPException(401, "Unknown error, please try again later")
-        expense_collection.insert_one(body)
+        EXPENSES_COLLECTION.insert_one(body)
         return {"result": True}
+    except ValueError as ex:
+        print(ex)
+        raise HTTPException(404, "Invalid value to create expense, try again")
     except Exception as ex:
         print(ex)
         raise HTTPException(404, "Invalid request, try again")
@@ -50,12 +55,12 @@ async def create_expense(req: Request):
 async def remove_expense(req: Request):
     try:
         body = await req.json()
-        if not body["name"] or not body["amount"]:
+        id = body.get("id")
+        if not id:
             raise HTTPException(403, "Invalid name or amount of the expense")
-        expense_collection = get_collection("expenses")
-        if expense_collection is None:
+        if EXPENSES_COLLECTION is None:
             raise HTTPException(401, "Unknown error, please try again later")
-        expense_collection.delete(body)
+        EXPENSES_COLLECTION.delete_one({"_id": ObjectId(id)})
         return {"result": True}
     except Exception as ex:
         print(ex)
@@ -66,13 +71,22 @@ async def remove_expense(req: Request):
 async def modify_expense(req: Request):
     try:
         body = await req.json()
-        if not body["name"] or not body["amount"]:
+        id = body.get("id")
+        amount = float(body.get("amount"))
+        description = body.get("description")
+        if not id or not amount or not description:
             raise HTTPException(403, "Invalid name or amount of the expense")
-        expense_collection = get_collection("expenses")
-        if expense_collection is None:
+        if EXPENSES_COLLECTION is None:
             raise HTTPException(401, "Unknown error, please try again later")
-        expense_collection.update(body)
+
+        EXPENSES_COLLECTION.update_one(
+            {"_id": ObjectId(id)},
+            {"$set": {"amount": amount, "description": description}},
+        )
         return {"result": True}
+    except ValueError as ex:
+        print(ex)
+        raise HTTPException(404, "Invalid error while trying to update, try again")
     except Exception as ex:
         print(ex)
         raise HTTPException(404, "Invalid request, try again")
